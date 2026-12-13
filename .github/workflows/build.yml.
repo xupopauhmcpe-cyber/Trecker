@@ -1,0 +1,55 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверить исходники
+        run: |
+          test -f project.zip
+          test -f index.html
+          unzip -t project.zip
+
+      - name: Собрать проект
+        run: |
+          mkdir -p android/app/src/main/assets
+          unzip -q project.zip -d android
+          cp index.html android/app/src/main/assets/index.html
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Сборка APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Сохранить APK как artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: habits-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Выложить APK в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk
+          name: Приложение (APK)
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
