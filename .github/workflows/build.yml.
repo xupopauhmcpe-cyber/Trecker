@@ -1,9 +1,10 @@
+
 name: Build APK
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -11,45 +12,59 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Проверить исходники
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check input files
         run: |
-          test -f project.zip
-          test -f index.html
+          test -s project.zip
+          test -s index.html
           unzip -t project.zip
 
-      - name: Собрать проект
+      - name: Prepare Android project
         run: |
           mkdir -p android/app/src/main/assets
           unzip -q project.zip -d android
+          test -f android/settings.gradle
+          test -f android/app/build.gradle
           cp index.html android/app/src/main/assets/index.html
+          test -s android/app/src/main/assets/index.html
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Сборка APK
+      - name: Build debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle --no-daemon clean assembleDebug
 
-      - name: Сохранить APK как artifact
+      - name: Verify APK exists
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: habits-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
 
-      - name: Выложить APK в Releases
+      - name: Attach APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk
+          tag_name: Apk
           name: Приложение (APK)
           files: android/app/build/outputs/apk/debug/app-debug.apk
-          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
